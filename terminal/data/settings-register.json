@@ -15474,6 +15474,42 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_GDN_AB_KBURST",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/kernels/cuda/verify_kernels.cu",
+     "line": 2399,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Opt-in: dispatch 0-ULP gdn_ab_wide_kburst_kernel for T>=4 when 16-byte aligned.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_GDN_BV8",
    "backends": [
     "cuda-hip"
@@ -21616,6 +21652,42 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_HC_L2_PREFETCH",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/kernels/cuda/fused_gr.cu",
+     "line": 5292,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Opt-in: issue prefetch.global.L2 for SoA128 hc_up weights (incl. scale tail) during hc_down.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_HC_PERSIST",
    "backends": [
     "cuda-hip"
@@ -22177,6 +22249,42 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_HC_SOA128_SM75",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/kernels/cuda/fused_gr.cu",
+     "line": 11896,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "flag",
+     "default_state": "off",
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Opt-in sm_75 FP32-exact coalesced SoA128 hyper-connection read (+0 MiB VRAM).",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_HC_SPLIT",
    "backends": [
     "cuda-hip",
@@ -22225,6 +22333,42 @@
    "status": "research",
    "owner": "kernels/cuda",
    "note": "[auto] not documented for users; code default not readable from the call",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_HC_TC_SM75",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/kernels/cuda/fused_gr.cu",
+     "line": 5586,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Opt-in sm_75 INT8 Tensor Core m8n8k16 hc_up kernel over SoA128 kind=3 weights (T=4..8, per-32 INT8 SiLU(lo)).",
    "retire_after": "",
    "retired_in": ""
   },
@@ -60658,6 +60802,78 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PEER_FAST_MOE",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/verify.cpp",
+     "line": 755,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in NVLink peer MoE fast path for dual-GPU cooperative decode.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PEER_GRAPH",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 1013,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in CUDA graph capture for peer GPU execution.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PEER_HEAD_SPLIT",
    "backends": [
     "cuda"
@@ -60832,6 +61048,222 @@
    "status": "opt-in",
    "owner": "core",
    "note": "[reviewed] Workaround for opt-in peer mode first-request fault (26/26 clean); hardware workaround. [rel212/BODY-FULL.md:259]",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PEER_NVLINK",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/verify.cpp",
+     "line": 1588,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 471,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 1015,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/kernels/cuda/elementwise.cu",
+     "line": 708,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": "0"
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in NVLink P2P transport for dual-GPU peer-expert / TP decode.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PEER_NVLINK_PTX",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/verify.cpp",
+     "line": 763,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 41,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in PTX direct NVLink P2P push/poll synchronization.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PEER_TP",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 466,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in dense tensor parallelism across primary and NVLink peer GPU during decode.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PEER_TP_KV",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 493,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": "0"
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in KV projection tensor parallelism across primary and NVLink peer GPU.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PEER_TP_OUT",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/peer_experts.cpp",
+     "line": 489,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "core/peer",
+   "note": "Opt-in output-projection tensor parallelism across primary and NVLink peer GPU.",
    "retire_after": "",
    "retired_in": ""
   },
@@ -63825,6 +64257,150 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PF_PEER_ATTN",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 962,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in prefill attention offload across primary and peer GPU.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_ATTN_FRAC",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 969,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "float",
+     "default_state": null,
+     "code_default": "0.47"
+    }
+   ],
+   "parse": "float",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Fraction of prefill attention work assigned to the peer GPU when STRATA_PF_PEER_ATTN=1.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_ATTN_MIN_T",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 977,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Minimum prefill chunk length to enable STRATA_PF_PEER_ATTN.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_COMBINE_WRITE",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 984,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in fused combine+write in peer prefill MoE path.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PF_PEER_COMPACT",
    "backends": [
     "cuda-hip",
@@ -63931,6 +64507,42 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PF_PEER_FUSED",
+   "backends": [
+    "cuda"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 914,
+     "backend": "cuda",
+     "fn": "getenv",
+     "parse": "flag",
+     "default_state": "off",
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in fused peer prefill dispatch/combine path.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PF_PEER_GATHER",
    "backends": [
     "cuda-hip"
@@ -63960,6 +64572,78 @@
    "status": "research",
    "owner": "prefill",
    "note": "[auto] not documented for users; code default not readable from the call",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_GDN",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 991,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in prefill GDN offload across primary and peer GPU.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_GDN_MIN_T",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 998,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Minimum prefill chunk length to enable STRATA_PF_PEER_GDN.",
    "retire_after": "",
    "retired_in": ""
   },
@@ -64148,6 +64832,186 @@
    "status": "research",
    "owner": "prefill",
    "note": "[auto] not documented for users; code default not readable from the call",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_TP",
+   "backends": [
+    "cuda"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 925,
+     "backend": "cuda",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in prefill dense tensor parallelism across primary and peer GPU.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_TP_FRAC",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 940,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "float",
+     "default_state": null,
+     "code_default": "0.33"
+    }
+   ],
+   "parse": "float",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Fraction of prefill TP work assigned to the peer GPU when STRATA_PF_PEER_TP=1.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_TP_HC",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 955,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in hyper-connection projection offload in peer prefill TP.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_TP_MIN_T",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 933,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Minimum prefill chunk length to enable STRATA_PF_PEER_TP.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PF_PEER_TP_SH",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 948,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "prefill",
+   "note": "Opt-in shared-expert offload in peer prefill TP.",
    "retire_after": "",
    "retired_in": ""
   },
@@ -67199,6 +68063,105 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PLE_PEER_RESERVE_MIB",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 18065,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "string",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 37195,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "string",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/kernels/cuda/ple.cu",
+     "line": 539,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "flag",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Explicit VRAM reserve in MiB on peer GPU when placing the IQ4_NL PLE table with STRATA_PLE_VRAM=1.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PLE_PRI_RESERVE_MIB",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 18066,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": "3584"
+    },
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 37196,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": "3584"
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Explicit VRAM reserve in MiB on primary GPU when placing the IQ4_NL PLE table with STRATA_PLE_VRAM=1.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PLE_PROBE",
    "backends": [
     "cuda-hip",
@@ -67271,6 +68234,69 @@
    "status": "research",
    "owner": "sycl/ngram",
    "note": "[auto] diagnostic / trace / measurement switch by name or by code, not documented for users",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PLE_VRAM",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 3317,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/prefill/prefill.cpp",
+     "line": 3317,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "flag",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 18062,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    },
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 37192,
+     "backend": "cuda-hip",
+     "fn": "getenv",
+     "parse": "int",
+     "default_state": null,
+     "code_default": null
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "",
+   "first_date": "2026-12-26",
+   "since": null,
+   "last_commit": "",
+   "last_date": "2026-12-26",
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Opt-in split-VRAM IQ4_NL PLE embedding table across primary and NVLink P2P peer GPU.",
    "retire_after": "",
    "retired_in": ""
   },
