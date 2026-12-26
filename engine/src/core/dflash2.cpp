@@ -879,7 +879,11 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
         }
     }
     if (vocab.empty() && head->is_split()) {
-        err = "dflash2: STRATA_DF2_HEAD=native is incompatible with STRATA_PEER_HEAD_SPLIT=1 (unset STRATA_DF2_HEAD or disable STRATA_PEER_HEAD_SPLIT)";
+        if (Dflash2Drafter::head_native()) {
+            err = "dflash2: STRATA_DF2_HEAD=native is incompatible with STRATA_PEER_HEAD_SPLIT=1 (unset STRATA_DF2_HEAD or disable STRATA_PEER_HEAD_SPLIT)";
+        } else {
+            err = "dflash2: draft vocabulary file is empty or invalid (a valid --mtp-draft-vocab file is required with STRATA_PEER_HEAD_SPLIT=1)";
+        }
         return false;
     }
     const void* hw = head->weights();
