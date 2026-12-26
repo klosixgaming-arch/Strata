@@ -5435,7 +5435,7 @@ gr_down_q8_soa128_kernel(GrMulti m, float* __restrict__ part, float* __restrict_
     if constexpr (PREFETCH_UP) {
 #if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700
         if (m.a[0].q8_up != nullptr) {
-            constexpr size_t UP_BYTES = (size_t) HC * N * LR;
+            constexpr size_t UP_BYTES = (size_t) HC * N * (LR + LR / 16);
             const size_t nblk = (size_t) gridDim.x * (size_t) gridDim.y;
             const size_t bid = (size_t) blockIdx.y * (size_t) gridDim.x + (size_t) blockIdx.x;
             const size_t chunk = ((UP_BYTES / nblk) + 127u) & ~size_t(127u);
@@ -5597,8 +5597,8 @@ template <int T>
 __global__ void __launch_bounds__(UP_SOA_THREADS, 1)
 gr_up_q8_soa128_tc_sm75_kernel(GrMulti m, const float* __restrict__ part, const float* __restrict__ ssg) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
+    if constexpr (T >= 4 && T <= 8 && N == 2048 && HC == 4 && LR == 256) {
     constexpr int NB_UP = LR / 32;  // 8
-    static_assert(T >= 4 && T <= 8 && NB_UP == 8 && LR == 256, "sm75 TC up geometry");
     __shared__ __align__(16) uint32_t s_wq[UP_SOA_WARPS][8][NB_UP][8];   // 32,768 B
     __shared__ __align__(16) int8_t lo_q[8][LR];                          //  2,048 B
     __shared__ float lo_d[8][NB_UP];                                      //    256 B
@@ -5668,11 +5668,12 @@ gr_up_q8_soa128_tc_sm75_kernel(GrMulti m, const float* __restrict__ part, const 
 #pragma unroll
         for (int o = 16; o > 0; o >>= 1) amax = fmaxf(amax, __shfl_xor_sync(0xffffffffu, amax, o));
         const float dx = amax * (1.0f / 127.0f);
-        const float inv = dx > 0.0f ? (1.0f / dx) : 0.0f;
-        int qv = dx > 0.0f ? __float2int_rn(xv * inv) : 0;
+        const bool ok_d = isfinite(dx) && dx > 0.0f;
+        const float inv = ok_d ? (1.0f / dx) : 0.0f;
+        int qv = (ok_d && isfinite(xv)) ? __float2int_rn(xv * inv) : 0;
         qv = max(-127, min(127, qv));
         lo_q[k][r] = (int8_t) qv;
-        if (lane == 0) lo_d[k][b] = dx;
+        if (lane == 0) lo_d[k][b] = ok_d ? dx : 0.0f;
     }
     if constexpr (T < 8) {
         for (int i = t; i < (8 - T) * LR; i += UP_SOA_THREADS) {
@@ -5682,17 +5683,19 @@ gr_up_q8_soa128_tc_sm75_kernel(GrMulti m, const float* __restrict__ part, const 
             if (r < NB_UP) lo_d[k][r] = 0.0f;
         }
     }
-    if (blockIdx.x == 0 && (m.a[0].w_inject != nullptr || m.a[0].q8_inject != nullptr) && t < T * HC) {
+    if (blockIdx.x == 0 && t < T * HC) {
         const int k = t / HC, ir = t - k * HC;
-        float sum = 0.0f;
+        if (m.a[k].w_inject != nullptr || m.a[k].q8_inject != nullptr) {
+            float sum = 0.0f;
 #pragma unroll
-        for (int c = 0; c < HC; ++c) {
-            float p = 0.0f;
+            for (int c = 0; c < HC; ++c) {
+                float p = 0.0f;
 #pragma unroll
-            for (int j = 0; j < Q8_CPS; ++j) p += part[((size_t) k * Q8_NKC + c * Q8_CPS + j) * PR + LR + ir];
-            sum = fmaf(rsS[k][c], p, sum);
+                for (int j = 0; j < Q8_CPS; ++j) p += part[((size_t) k * Q8_NKC + c * Q8_CPS + j) * PR + LR + ir];
+                sum = fmaf(rsS[k][c], p, sum);
+            }
+            m.a[k].inject_out[ir] = sum;
         }
-        m.a[k].inject_out[ir] = sum;
     }
     __syncthreads();
 
@@ -5762,6 +5765,7 @@ gr_up_q8_soa128_tc_sm75_kernel(GrMulti m, const float* __restrict__ part, const 
             y->qs[lane] = q;
             if (lane == 0) y->ds = q8_1_ds(d, sum);
         }
+    }
     }
 #else
     (void) m; (void) part; (void) ssg;
@@ -6259,7 +6263,7 @@ template <int T> void launch_q8_t(const GrMulti& m, float* part, float* ssg, cud
                 gr_down_q8_soa128_kernel<T, false><<<dim3(LR / (WARPS * 2) + 1, Q8_NKC), THREADS, 0, st>>>(m, part, ssg);
             }
             if (stamp_buf) gpu_stamp(stamp_buf, stamp_i0 + 1, (void*) st);
-            if constexpr (T >= 4 && T <= 8) {
+            if constexpr (T >= 4 && T <= 8 && N == 2048 && HC == 4 && LR == 256) {
                 if (hc_tc_sm75_enabled()) {
                     gr_up_q8_soa128_tc_sm75_kernel<T><<<UP_SOA_BLOCKS, UP_SOA_THREADS, 0, st>>>(m, part, ssg);
                     return;
