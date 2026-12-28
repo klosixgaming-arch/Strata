@@ -865,13 +865,13 @@ void PeerExperts::run_tp_gdn_qkvz(int64_t layer, const void* xq0, void* xil0, bo
     const bool il_q1 = use_il && strata::kernels::native_mmvq_il_supported(sq.type, n, sq.rows1);
     const bool il_z = use_il && strata::kernels::native_mmvq_il_supported(sz.type, n, sz.rows1);
     const bool peer_il = (il_q1 || il_z) && n >= 2;
-    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && (il_q0 || peer_il);
+    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && n <= 8 && (il_q0 || peer_il);
     const uint32_t seq = ++tp_rec_seq_;
     float* const q1_dst = (n == 1) ? (qkv_dev0 + sq.rows0) : tp_y1_;
     if (fused_push) {
         strata::kernels::interleave_push_q8_and_signal_ptx(
             xq0, tp_xq_, xil0, tp_xil_, sq.n_in, n, il_q0, peer_il, tp_seq_[tp_rec_par_], seq, cs0);
-        if (il_q0) il_ready = true;
+        if (il_q0 && xil0 != nullptr) il_ready = true;
     } else {
         if ((il_q0 || il_q1 || il_z) && !il_ready && n >= 2) {
             strata::kernels::native_q8_1_interleave(xq0, xil0, sq.n_in, n, cs0);
@@ -902,13 +902,13 @@ void PeerExperts::run_tp_gdn_out(int64_t layer, const void* xq0, void* xil0, boo
     const bool il0 = use_il && strata::kernels::native_mmvq_il_supported(s.type, n, s.rows0);
     const bool il1 = use_il && strata::kernels::native_mmvq_il_supported(s.type, n, s.rows1);
     const bool peer_il = il1 && n >= 2;
-    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && (il0 || peer_il);
+    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && n <= 8 && (il0 || peer_il);
     const uint32_t seq = ++tp_rec_seq_;
     float* const p1_dst = (n == 1) ? (out_dev0 + s.rows0) : tp_y1_;
     if (fused_push) {
         strata::kernels::interleave_push_q8_and_signal_ptx(
             xq0, tp_xq_, xil0, tp_xil_, s.n_in, n, il0, peer_il, tp_seq_[tp_rec_par_], seq, cs0);
-        if (il0) il_ready = true;
+        if (il0 && xil0 != nullptr) il_ready = true;
     } else {
         if ((il0 || il1) && !il_ready && n >= 2) {
             strata::kernels::native_q8_1_interleave(xq0, xil0, s.n_in, n, cs0);
@@ -939,13 +939,13 @@ void PeerExperts::run_tp_qsa_q(int64_t layer, const void* xq0, void* xil0, bool&
     const bool il0 = use_il && strata::kernels::native_mmvq_il_supported(s.type, n, s.rows0);
     const bool il1 = use_il && strata::kernels::native_mmvq_il_supported(s.type, n, s.rows1);
     const bool peer_il = il1 && n >= 2;
-    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && (il0 || peer_il);
+    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && n <= 8 && (il0 || peer_il);
     const uint32_t seq = ++tp_rec_seq_;
     float* const p1_dst = (n == 1) ? (out_dev0 + s.rows0) : tp_y1_;
     if (fused_push) {
         strata::kernels::interleave_push_q8_and_signal_ptx(
             xq0, tp_xq_, xil0, tp_xil_, s.n_in, n, il0, peer_il, tp_seq_[tp_rec_par_], seq, cs0);
-        if (il0) il_ready = true;
+        if (il0 && xil0 != nullptr) il_ready = true;
     } else {
         if ((il0 || il1) && !il_ready && n >= 2) {
             strata::kernels::native_q8_1_interleave(xq0, xil0, s.n_in, n, cs0);
@@ -981,13 +981,13 @@ void PeerExperts::run_tp_qsa_qkv(int64_t layer, const void* xq0, void* xil0, boo
     const bool il_k = use_il && strata::kernels::native_mmvq_il_supported(sk.type, n, sk.rows1);
     const bool il_v = use_il && strata::kernels::native_mmvq_il_supported(sv.type, n, sv.rows1);
     const bool peer_il = (il_q1 || il_k || il_v) && n >= 2;
-    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && (il_q0 || peer_il);
+    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && n <= 8 && (il_q0 || peer_il);
     const uint32_t seq = ++tp_rec_seq_;
     float* const q1_dst = (n == 1) ? (q_dev0 + sq.rows0) : tp_y1_;
     if (fused_push) {
         strata::kernels::interleave_push_q8_and_signal_ptx(
             xq0, tp_xq_, xil0, tp_xil_, sq.n_in, n, il_q0, peer_il, tp_seq_[tp_rec_par_], seq, cs0);
-        if (il_q0) il_ready = true;
+        if (il_q0 && xil0 != nullptr) il_ready = true;
     } else {
         if ((il_q0 || il_q1 || il_k || il_v) && !il_ready && n >= 2) {
             strata::kernels::native_q8_1_interleave(xq0, xil0, sq.n_in, n, cs0);
@@ -1018,13 +1018,13 @@ void PeerExperts::run_tp_qsa_o(int64_t layer, const void* xq0, void* xil0, bool&
     const bool il0 = use_il && strata::kernels::native_mmvq_il_supported(s.type, n, s.rows0);
     const bool il1 = use_il && strata::kernels::native_mmvq_il_supported(s.type, n, s.rows1);
     const bool peer_il = il1 && n >= 2;
-    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && (il0 || peer_il);
+    const bool fused_push = tp_fused_push_on() && nvlink_ptx_db_on() && !il_ready && n >= 2 && n <= 8 && (il0 || peer_il);
     const uint32_t seq = ++tp_rec_seq_;
     float* const p1_dst = (n == 1) ? (out_dev0 + s.rows0) : tp_y1_;
     if (fused_push) {
         strata::kernels::interleave_push_q8_and_signal_ptx(
             xq0, tp_xq_, xil0, tp_xil_, s.n_in, n, il0, peer_il, tp_seq_[tp_rec_par_], seq, cs0);
-        if (il0) il_ready = true;
+        if (il0 && xil0 != nullptr) il_ready = true;
     } else {
         if ((il0 || il1) && !il_ready && n >= 2) {
             strata::kernels::native_q8_1_interleave(xq0, xil0, s.n_in, n, cs0);

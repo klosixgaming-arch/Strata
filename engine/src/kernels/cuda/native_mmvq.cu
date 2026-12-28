@@ -6827,7 +6827,6 @@ int il_pf_table(int type, int ncols, int n_out) {
 #else  // not STRATA_RTX30_CUDA: the base text
     if ((cc != 80 && cc != 70 && cc != 75 && cc != 1201 && cc != 121) || ncols < 2 || ncols > 8) return 0;
 #endif  // STRATA_RTX30_CUDA
-    if (cc == 75 && !sm75_il_pf_on()) return 0;
     const int cls = n_out < 2048 ? 0 : n_out < 4096 ? 1 : n_out < 8192 ? 2 : n_out < 12288 ? 3 : 4;
     if (ncols <= 4) {
 #ifdef STRATA_RTX30_CUDA
@@ -6904,7 +6903,7 @@ bool il_pf_default_on(int type, int ncols) {
     if (g_tune_rows != 0) return false;
     const int cc = il_cc();
     if (cc == 75) {
-        if (!sm75_il_pf_on()) return false;
+        if (!sm75_il_pf_on() || strata::qwen_defaults_026()) return false;
         for (const IlEnvRow& e : il_env_rows())
             if (e.type == type && e.ncols == ncols) return false;
         return true;

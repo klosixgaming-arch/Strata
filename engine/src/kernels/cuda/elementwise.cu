@@ -640,6 +640,15 @@ __global__ void interleave_push_q8_and_signal_ptx_kernel(
     }
 }
 
+template <typename T>
+__device__ __forceinline__ T nvlink_ldcg(const T* p) {
+#if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 350)
+    return __ldcg(p);
+#else
+    return *p;
+#endif
+}
+
 __global__ void wait_concat_halves_f32_ptx_kernel(const uint32_t* __restrict__ flag, uint32_t seq_val,
                                                   float* __restrict__ dst, const float* __restrict__ a,
                                                   const float* __restrict__ b, int cols_a, int cols_b) {
@@ -666,10 +675,10 @@ __global__ void wait_concat_halves_f32_ptx_kernel(const uint32_t* __restrict__ f
         const int a4 = cols_a >> 2, b4 = cols_b >> 2;
         float4* const d4 = reinterpret_cast<float4*>(d) + a4;
         const float4* const sb4 = reinterpret_cast<const float4*>(sb);
-        for (int i = (int) threadIdx.x; i < b4; i += (int) blockDim.x) d4[i] = __ldcg(&sb4[i]);
+        for (int i = (int) threadIdx.x; i < b4; i += (int) blockDim.x) d4[i] = nvlink_ldcg(&sb4[i]);
     } else {
         float* const db = d + cols_a;
-        for (int i = (int) threadIdx.x; i < cols_b; i += (int) blockDim.x) db[i] = __ldcg(&sb[i]);
+        for (int i = (int) threadIdx.x; i < cols_b; i += (int) blockDim.x) db[i] = nvlink_ldcg(&sb[i]);
     }
 }
 }  // namespace
@@ -703,7 +712,10 @@ void interleave_push_q8_and_signal_ptx(const void* xq_src, void* xq_dst,
 void wait_concat_halves_f32_ptx(const uint32_t* d_flag, uint32_t seq_val,
                                 float* dst, const float* a, const float* b,
                                 int n_rows, int cols_a, int cols_b, void* stream) {
-    if (n_rows <= 0 || cols_a <= 0 || cols_b <= 0) return;
+    if (n_rows <= 0 || cols_a <= 0 || cols_b <= 0) {
+        if (d_flag != nullptr) wait_flag_ge_ptx(d_flag, seq_val, stream);
+        return;
+    }
     if (d_flag == nullptr) {
         concat_halves_f32(dst, a, b, n_rows, cols_a, cols_b, stream);
         return;
