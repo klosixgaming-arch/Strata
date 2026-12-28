@@ -5,6 +5,7 @@
 #include "strata/kernels/bf16_bits.hpp"
 #include "strata/kernels/f16_bits.hpp"
 
+#include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
 #include <cmath>
@@ -589,6 +590,127 @@ void push_q8_and_signal_ptx(const void* xq_src, void* xq_dst, size_t xq_bytes,
         static_cast<const uint8_t*>(xil_src), static_cast<uint8_t*>(xil_dst), xil_bytes,
         d_seq, seq_val);
     check_launch("push_q8_and_signal_ptx");
+}
+namespace {
+struct Q81Blk {
+    __half2 ds;
+    int8_t qs[32];
+};
+static_assert(sizeof(Q81Blk) == 36, "Q81Blk must match native_mmvq Q81Block");
+
+__global__ void interleave_push_q8_and_signal_ptx_kernel(
+    const Q81Blk* __restrict__ xq_src, Q81Blk* __restrict__ xq_dst,
+    int* __restrict__ bm_l, int* __restrict__ pm_l, float* __restrict__ dl_l,
+    int* __restrict__ bm_p, int* __restrict__ pm_p, float* __restrict__ dl_p,
+    int nb, int cp, int n_total,
+    uint32_t* __restrict__ d_seq, uint32_t seq_val) {
+    const int tid = (int) threadIdx.x;
+    const int step = (int) blockDim.x;
+    const bool w_loc = (bm_l != nullptr);
+    const bool w_peer = (bm_p != nullptr);
+    for (int i = tid; i < n_total; i += step) {
+        const int c = i / (nb * 8);
+        const int r = i - c * nb * 8;
+        const int b = r >> 3;
+        const int p = r & 7;
+        const size_t blk_idx = (size_t) c * nb + b;
+        const Q81Blk& src_b = xq_src[blk_idx];
+        Q81Blk& dst_b = xq_dst[blk_idx];
+        const int q = reinterpret_cast<const int*>(src_b.qs)[p];
+        reinterpret_cast<int*>(dst_b.qs)[p] = q;
+        if (w_loc) {
+            bm_l[((size_t) b * 8 + p) * cp + c] = q;
+            pm_l[((size_t) p * nb + b) * cp + c] = q;
+        }
+        if (w_peer) {
+            bm_p[((size_t) b * 8 + p) * cp + c] = q;
+            pm_p[((size_t) p * nb + b) * cp + c] = q;
+        }
+        if (p == 0) {
+            const __half2 ds = src_b.ds;
+            dst_b.ds = ds;
+            const float d = __low2float(ds);
+            if (w_loc) dl_l[(size_t) b * cp + c] = d;
+            if (w_peer) dl_p[(size_t) b * cp + c] = d;
+        }
+    }
+    __syncthreads();
+    if (tid == 0) {
+        nvlink_st_rel_sys(d_seq, seq_val);
+    }
+}
+
+__global__ void wait_concat_halves_f32_ptx_kernel(const uint32_t* __restrict__ flag, uint32_t seq_val,
+                                                  float* __restrict__ dst, const float* __restrict__ a,
+                                                  const float* __restrict__ b, int cols_a, int cols_b) {
+    const int r = (int) blockIdx.x;
+    const int tot = cols_a + cols_b;
+    float* const d = dst + (int64_t) r * tot;
+    const float* const sa = a + (int64_t) r * cols_a;
+    const float* const sb = b + (int64_t) r * cols_b;
+    const bool vec = (cols_a & 3) == 0 && (cols_b & 3) == 0 &&
+                     (((uintptr_t) d | (uintptr_t) sa | (uintptr_t) sb) & 15) == 0;
+    if (vec) {
+        const int a4 = cols_a >> 2;
+        float4* const d4 = reinterpret_cast<float4*>(d);
+        const float4* const sa4 = reinterpret_cast<const float4*>(sa);
+        for (int i = (int) threadIdx.x; i < a4; i += (int) blockDim.x) d4[i] = sa4[i];
+    } else {
+        for (int i = (int) threadIdx.x; i < cols_a; i += (int) blockDim.x) d[i] = sa[i];
+    }
+    if (threadIdx.x == 0) {
+        while (nvlink_ld_acq_sys(flag) < seq_val) {}
+    }
+    __syncthreads();
+    if (vec) {
+        const int a4 = cols_a >> 2, b4 = cols_b >> 2;
+        float4* const d4 = reinterpret_cast<float4*>(d) + a4;
+        const float4* const sb4 = reinterpret_cast<const float4*>(sb);
+        for (int i = (int) threadIdx.x; i < b4; i += (int) blockDim.x) d4[i] = __ldcg(&sb4[i]);
+    } else {
+        float* const db = d + cols_a;
+        for (int i = (int) threadIdx.x; i < cols_b; i += (int) blockDim.x) db[i] = __ldcg(&sb[i]);
+    }
+}
+}  // namespace
+
+void interleave_push_q8_and_signal_ptx(const void* xq_src, void* xq_dst,
+                                       void* xil_local, void* xil_dst,
+                                       int n_in, int ncols,
+                                       bool write_local_il, bool push_peer_il,
+                                       uint32_t* d_seq, uint32_t seq_val, void* stream) {
+    if (d_seq == nullptr || xq_src == nullptr || xq_dst == nullptr) return;
+    if (n_in <= 0 || (n_in & 31) != 0 || ncols < 2 || ncols > 8) {
+        std::fprintf(stderr, "interleave_push_q8_and_signal_ptx: invalid shape n_in=%d ncols=%d\n", n_in, ncols);
+        std::exit(1);
+    }
+    const int nb = n_in / 32;
+    const int cp = ncols <= 2 ? 2 : ncols <= 4 ? 4 : 8;
+    const size_t words = (size_t) nb * 8 * (size_t) cp;
+    int* bm_l = (write_local_il && xil_local != nullptr) ? static_cast<int*>(xil_local) : nullptr;
+    int* pm_l = bm_l ? bm_l + words : nullptr;
+    float* dl_l = bm_l ? reinterpret_cast<float*>(bm_l + 2 * words) : nullptr;
+    int* bm_p = (push_peer_il && xil_dst != nullptr) ? static_cast<int*>(xil_dst) : nullptr;
+    int* pm_p = bm_p ? bm_p + words : nullptr;
+    float* dl_p = bm_p ? reinterpret_cast<float*>(bm_p + 2 * words) : nullptr;
+    const int n_total = nb * 8 * ncols;
+    interleave_push_q8_and_signal_ptx_kernel<<<1, 512, 0, (cudaStream_t) stream>>>(
+        static_cast<const Q81Blk*>(xq_src), static_cast<Q81Blk*>(xq_dst),
+        bm_l, pm_l, dl_l, bm_p, pm_p, dl_p, nb, cp, n_total, d_seq, seq_val);
+    check_launch("interleave_push_q8_and_signal_ptx");
+}
+
+void wait_concat_halves_f32_ptx(const uint32_t* d_flag, uint32_t seq_val,
+                                float* dst, const float* a, const float* b,
+                                int n_rows, int cols_a, int cols_b, void* stream) {
+    if (n_rows <= 0 || cols_a <= 0 || cols_b <= 0) return;
+    if (d_flag == nullptr) {
+        concat_halves_f32(dst, a, b, n_rows, cols_a, cols_b, stream);
+        return;
+    }
+    wait_concat_halves_f32_ptx_kernel<<<(unsigned) n_rows, 256, 0, (cudaStream_t) stream>>>(
+        d_flag, seq_val, dst, a, b, cols_a, cols_b);
+    check_launch("wait_concat_halves_f32_ptx");
 }
 void scatter_rows_f32(const float* src, float* dst, const int32_t* rows, int64_t n, int64_t width, void* stream) {
     if (n <= 0) return;

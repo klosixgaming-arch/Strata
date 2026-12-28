@@ -130,6 +130,17 @@ void push_q8_and_signal(const void* xq_src, void* xq_dst, size_t xq_bytes,
 void push_q8_and_signal_ptx(const void* xq_src, void* xq_dst, size_t xq_bytes,
                             const void* xil_src, void* xil_dst, size_t xil_bytes,
                             uint32_t* d_seq, uint32_t seq_val, void* stream);
+/// Fused native_q8_1_interleave + push_q8_and_signal_ptx (0-ULP bit-exact; 2 <= ncols <= 8).
+void interleave_push_q8_and_signal_ptx(const void* xq_src, void* xq_dst,
+                                       void* xil_local, void* xil_dst,
+                                       int n_in, int ncols,
+                                       bool write_local_il, bool push_peer_il,
+                                       uint32_t* d_seq, uint32_t seq_val, void* stream);
+/// Fused wait_flag_ge_ptx + concat_halves_f32: copies primary half `a` first, then waits
+/// (acquire.sys) on `*d_flag >= seq_val`, then copies peer half `b` with L2-coherent loads.
+void wait_concat_halves_f32_ptx(const uint32_t* d_flag, uint32_t seq_val,
+                                float* dst, const float* a, const float* b,
+                                int n_rows, int cols_a, int cols_b, void* stream);
 void copy_rows_from_mapped(float* dst, const float* src, int64_t rows, int64_t width, const int32_t* hit_rows,
                            const int32_t* count, void* stream);
 /// copy_rows_from_mapped after spinning on *flag >= value (every block's thread 0 polls the mapped flag; the
