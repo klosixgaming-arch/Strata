@@ -103,6 +103,8 @@ void doorbell_wait(const uint32_t* d_flag, const uint32_t* d_seq, void* stream);
 /// device memory with a kernel, so the handoff stays on the compute queue (a memcpy node is a copy-engine
 /// operation, which WDDM submits separately and which measured 67 flushes per token).
 void copy_from_mapped(float* dst, const float* src, int64_t n, void* stream);
+/// Concatenate row-split outputs row-by-row: dst[t] = [a[t, 0..cols_a), b[t, 0..cols_b)].
+void concat_halves_f32(float* dst, const float* a, const float* b, int n_rows, int cols_a, int cols_b, void* stream);
 /// `rows` rows of `width` floats from mapped memory, except the rows listed in hit_rows[0, *count) (device),
 /// which are written +0.0 instead (a verify window's GPU-computed entries: the pool leaves zeros there).
 /// multi-GPU: dst[rows[r] * width ..] = src[r * width ..] for r < n (float4; dst may be mapped host memory).
@@ -119,6 +121,26 @@ void peer_plan(const int32_t* ids, int n, int k, const int32_t* res, int n_exper
                unsigned long long* grp_ptr, int32_t* grp_start, int32_t* grp_count,
                int32_t* grp_dst, int32_t* grp_tok, int32_t* grp_out_row, void* stream);
 void signal_stream_done(uint32_t* d_ptr, uint32_t val, void* stream);
+void signal_stream_done_ptx(uint32_t* d_ptr, uint32_t val, void* stream);
+void wait_flag_ge_ptx(const uint32_t* d_flag, uint32_t value, void* stream);
+/// Push quantized Q8_1 input (and optional interleaved copy) over NVLink P2P and ring `*d_seq = seq_val`.
+void push_q8_and_signal(const void* xq_src, void* xq_dst, size_t xq_bytes,
+                        const void* xil_src, void* xil_dst, size_t xil_bytes,
+                        uint32_t* d_seq, uint32_t seq_val, void* stream);
+void push_q8_and_signal_ptx(const void* xq_src, void* xq_dst, size_t xq_bytes,
+                            const void* xil_src, void* xil_dst, size_t xil_bytes,
+                            uint32_t* d_seq, uint32_t seq_val, void* stream);
+/// Fused native_q8_1_interleave + push_q8_and_signal_ptx (0-ULP bit-exact; 2 <= ncols <= 8).
+void interleave_push_q8_and_signal_ptx(const void* xq_src, void* xq_dst,
+                                       void* xil_local, void* xil_dst,
+                                       int n_in, int ncols,
+                                       bool write_local_il, bool push_peer_il,
+                                       uint32_t* d_seq, uint32_t seq_val, void* stream);
+/// Fused wait_flag_ge_ptx + concat_halves_f32: copies primary half `a` first, then waits
+/// (acquire.sys) on `*d_flag >= seq_val`, then copies peer half `b` with L2-coherent loads.
+void wait_concat_halves_f32_ptx(const uint32_t* d_flag, uint32_t seq_val,
+                                float* dst, const float* a, const float* b,
+                                int n_rows, int cols_a, int cols_b, void* stream);
 void copy_rows_from_mapped(float* dst, const float* src, int64_t rows, int64_t width, const int32_t* hit_rows,
                            const int32_t* count, void* stream);
 /// copy_rows_from_mapped after spinning on *flag >= value (every block's thread 0 polls the mapped flag; the
@@ -137,6 +159,9 @@ void doorbell_publish_value(const float* x, const int32_t* ids, const float* wei
                             void* stream);
 void doorbell_publish_res(const float* x, const int32_t* ids, const int32_t* d_res, int n_expert, int64_t n, int64_t k,
                           float* x_out, int32_t* ids_out, uint32_t* d_seq, void* stream);
+void doorbell_publish_res_val(const float* x, const int32_t* ids, const int32_t* d_res, int n_expert, int64_t n, int64_t k,
+                              float* x_out, int32_t* ids_out, uint32_t* d_seq, uint32_t ring, void* stream,
+                              bool ptx_rel = false);
 /// Opt-in `STRATA_DEVICE_PCIE_FILL=1`: skips copying `x` (`xm`) and `ids` over PCIe when `*skip == ring`
 /// (the device planner already wrote `plan` and `*dev_skip_host = 1`), still advancing `*d_seq` to `ring`.
 /// On fallback (`*skip != ring`), publishes `ids` and `x` before advancing `*d_seq` to `ring`.

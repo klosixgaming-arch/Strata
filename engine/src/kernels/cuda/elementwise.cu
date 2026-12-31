@@ -5,6 +5,7 @@
 #include "strata/kernels/bf16_bits.hpp"
 #include "strata/kernels/f16_bits.hpp"
 
+#include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
 #include <cmath>
@@ -347,9 +348,13 @@ __global__ void scatter_rows_and_signal_fixed_kernel(
             __threadfence_system();
             if (atomicAdd(d_blocks_finished, 1) == (int) gridDim.x - 1) {
                 *d_blocks_finished = 0;
+#if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 700)
+                asm volatile("st.global.release.sys.u32 [%0], %1;" :: "l"(flag_ptr), "r"(flag_val) : "memory");
+#else
                 __threadfence_system();
                 *flag_ptr = flag_val;
                 __threadfence_system();
+#endif
             }
         }
     }
@@ -455,10 +460,76 @@ __global__ void __launch_bounds__(NT) peer_plan_kernel(
         grp_count[3] = 0;
     }
 }
+__device__ __forceinline__ uint32_t nvlink_ld_acq_sys(const uint32_t* p) {
+#if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 700)
+    uint32_t v;
+    asm volatile("ld.global.acquire.sys.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory");
+    return v;
+#else
+    const uint32_t v = *(const volatile uint32_t*) p;
+    __threadfence_system();
+    return v;
+#endif
+}
+__device__ __forceinline__ void nvlink_st_rel_sys(uint32_t* p, uint32_t v) {
+#if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 700)
+    asm volatile("st.global.release.sys.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory");
+#else
+    __threadfence_system();
+    *(volatile uint32_t*) p = v;
+    __threadfence_system();
+#endif
+}
 __global__ void signal_done_kernel(uint32_t* __restrict__ ptr, uint32_t val) {
     if (threadIdx.x == 0 && blockIdx.x == 0) {
         __threadfence_system();
-        *ptr = val;
+        *(volatile uint32_t*) ptr = val;
+        __threadfence_system();
+    }
+}
+__global__ void signal_done_ptx_kernel(uint32_t* __restrict__ ptr, uint32_t val) {
+    if (threadIdx.x == 0 && blockIdx.x == 0) {
+        nvlink_st_rel_sys(ptr, val);
+    }
+}
+__global__ void wait_flag_ge_ptx_kernel(const uint32_t* __restrict__ flag, uint32_t value) {
+    while (nvlink_ld_acq_sys(flag) < value) {}
+}
+__global__ void push_q8_and_signal_kernel(const uint8_t* __restrict__ xq_src, uint8_t* __restrict__ xq_dst, size_t xq_bytes,
+                                          const uint8_t* __restrict__ xil_src, uint8_t* __restrict__ xil_dst, size_t xil_bytes,
+                                          uint32_t* __restrict__ d_seq, uint32_t seq_val) {
+    const int tid = (int) threadIdx.x;
+    const int step = (int) blockDim.x;
+    if ((xq_bytes & 15u) == 0 && (((uintptr_t) xq_src | (uintptr_t) xq_dst) & 15u) == 0) {
+        const size_t n4 = xq_bytes >> 4;
+        const uint4* s4 = reinterpret_cast<const uint4*>(xq_src);
+        uint4* d4 = reinterpret_cast<uint4*>(xq_dst);
+        for (size_t i = (size_t) tid; i < n4; i += (size_t) step) d4[i] = s4[i];
+    } else {
+        const size_t nw = xq_bytes >> 2;
+        const uint32_t* sw = reinterpret_cast<const uint32_t*>(xq_src);
+        uint32_t* dw = reinterpret_cast<uint32_t*>(xq_dst);
+        for (size_t i = (size_t) tid; i < nw; i += (size_t) step) dw[i] = sw[i];
+        for (size_t i = (nw << 2) + (size_t) tid; i < xq_bytes; i += (size_t) step) xq_dst[i] = xq_src[i];
+    }
+    if (xil_src != nullptr && xil_dst != nullptr && xil_bytes > 0) {
+        if ((xil_bytes & 15u) == 0 && (((uintptr_t) xil_src | (uintptr_t) xil_dst) & 15u) == 0) {
+            const size_t n4 = xil_bytes >> 4;
+            const uint4* s4 = reinterpret_cast<const uint4*>(xil_src);
+            uint4* d4 = reinterpret_cast<uint4*>(xil_dst);
+            for (size_t i = (size_t) tid; i < n4; i += (size_t) step) d4[i] = s4[i];
+        } else {
+            const size_t nw = xil_bytes >> 2;
+            const uint32_t* sw = reinterpret_cast<const uint32_t*>(xil_src);
+            uint32_t* dw = reinterpret_cast<uint32_t*>(xil_dst);
+            for (size_t i = (size_t) tid; i < nw; i += (size_t) step) dw[i] = sw[i];
+            for (size_t i = (nw << 2) + (size_t) tid; i < xil_bytes; i += (size_t) step) xil_dst[i] = xil_src[i];
+        }
+    }
+    __threadfence_system();
+    __syncthreads();
+    if (tid == 0) {
+        *(volatile uint32_t*) d_seq = seq_val;
         __threadfence_system();
     }
 }
@@ -467,6 +538,205 @@ void signal_stream_done(uint32_t* d_ptr, uint32_t val, void* stream) {
     if (d_ptr != nullptr) {
         signal_done_kernel<<<1, 1, 0, (cudaStream_t) stream>>>(d_ptr, val);
     }
+}
+void signal_stream_done_ptx(uint32_t* d_ptr, uint32_t val, void* stream) {
+    if (d_ptr != nullptr) {
+        signal_done_ptx_kernel<<<1, 1, 0, (cudaStream_t) stream>>>(d_ptr, val);
+    }
+}
+void wait_flag_ge_ptx(const uint32_t* d_flag, uint32_t value, void* stream) {
+    if (d_flag != nullptr) {
+        wait_flag_ge_ptx_kernel<<<1, 1, 0, (cudaStream_t) stream>>>(d_flag, value);
+    }
+}
+__global__ void push_q8_and_signal_ptx_kernel(const uint8_t* __restrict__ xq_src, uint8_t* __restrict__ xq_dst, size_t xq_bytes,
+                                              const uint8_t* __restrict__ xil_src, uint8_t* __restrict__ xil_dst, size_t xil_bytes,
+                                              uint32_t* __restrict__ d_seq, uint32_t seq_val) {
+    const int tid = (int) threadIdx.x;
+    const int step = (int) blockDim.x;
+    if ((xq_bytes & 15u) == 0 && (((uintptr_t) xq_src | (uintptr_t) xq_dst) & 15u) == 0) {
+        const size_t n4 = xq_bytes >> 4;
+        const uint4* s4 = reinterpret_cast<const uint4*>(xq_src);
+        uint4* d4 = reinterpret_cast<uint4*>(xq_dst);
+        for (size_t i = (size_t) tid; i < n4; i += (size_t) step) d4[i] = s4[i];
+    } else {
+        const size_t nw = xq_bytes >> 2;
+        const uint32_t* sw = reinterpret_cast<const uint32_t*>(xq_src);
+        uint32_t* dw = reinterpret_cast<uint32_t*>(xq_dst);
+        for (size_t i = (size_t) tid; i < nw; i += (size_t) step) dw[i] = sw[i];
+        for (size_t i = (nw << 2) + (size_t) tid; i < xq_bytes; i += (size_t) step) xq_dst[i] = xq_src[i];
+    }
+    if (xil_src != nullptr && xil_dst != nullptr && xil_bytes > 0) {
+        if ((xil_bytes & 15u) == 0 && (((uintptr_t) xil_src | (uintptr_t) xil_dst) & 15u) == 0) {
+            const size_t n4 = xil_bytes >> 4;
+            const uint4* s4 = reinterpret_cast<const uint4*>(xil_src);
+            uint4* d4 = reinterpret_cast<uint4*>(xil_dst);
+            for (size_t i = (size_t) tid; i < n4; i += (size_t) step) d4[i] = s4[i];
+        } else {
+            const size_t nw = xil_bytes >> 2;
+            const uint32_t* sw = reinterpret_cast<const uint32_t*>(xil_src);
+            uint32_t* dw = reinterpret_cast<uint32_t*>(xil_dst);
+            for (size_t i = (size_t) tid; i < nw; i += (size_t) step) dw[i] = sw[i];
+            for (size_t i = (nw << 2) + (size_t) tid; i < xil_bytes; i += (size_t) step) xil_dst[i] = xil_src[i];
+        }
+    }
+    __syncthreads();
+    if (tid == 0) {
+        nvlink_st_rel_sys(d_seq, seq_val);
+    }
+}
+void push_q8_and_signal(const void* xq_src, void* xq_dst, size_t xq_bytes,
+                        const void* xil_src, void* xil_dst, size_t xil_bytes,
+                        uint32_t* d_seq, uint32_t seq_val, void* stream) {
+    if (d_seq == nullptr || xq_src == nullptr || xq_dst == nullptr) return;
+    push_q8_and_signal_kernel<<<1, 512, 0, (cudaStream_t) stream>>>(
+        static_cast<const uint8_t*>(xq_src), static_cast<uint8_t*>(xq_dst), xq_bytes,
+        static_cast<const uint8_t*>(xil_src), static_cast<uint8_t*>(xil_dst), xil_bytes,
+        d_seq, seq_val);
+    check_launch("push_q8_and_signal");
+}
+void push_q8_and_signal_ptx(const void* xq_src, void* xq_dst, size_t xq_bytes,
+                            const void* xil_src, void* xil_dst, size_t xil_bytes,
+                            uint32_t* d_seq, uint32_t seq_val, void* stream) {
+    if (d_seq == nullptr || xq_src == nullptr || xq_dst == nullptr) return;
+    push_q8_and_signal_ptx_kernel<<<1, 512, 0, (cudaStream_t) stream>>>(
+        static_cast<const uint8_t*>(xq_src), static_cast<uint8_t*>(xq_dst), xq_bytes,
+        static_cast<const uint8_t*>(xil_src), static_cast<uint8_t*>(xil_dst), xil_bytes,
+        d_seq, seq_val);
+    check_launch("push_q8_and_signal_ptx");
+}
+namespace {
+struct Q81Blk {
+    __half2 ds;
+    int8_t qs[32];
+};
+static_assert(sizeof(Q81Blk) == 36, "Q81Blk must match native_mmvq Q81Block");
+
+__global__ void interleave_push_q8_and_signal_ptx_kernel(
+    const Q81Blk* __restrict__ xq_src, Q81Blk* __restrict__ xq_dst,
+    int* __restrict__ bm_l, int* __restrict__ pm_l, float* __restrict__ dl_l,
+    int* __restrict__ bm_p, int* __restrict__ pm_p, float* __restrict__ dl_p,
+    int nb, int cp, int n_total,
+    uint32_t* __restrict__ d_seq, uint32_t seq_val) {
+    const int tid = (int) threadIdx.x;
+    const int step = (int) blockDim.x;
+    const bool w_loc = (bm_l != nullptr);
+    const bool w_peer = (bm_p != nullptr);
+    for (int i = tid; i < n_total; i += step) {
+        const int c = i / (nb * 8);
+        const int r = i - c * nb * 8;
+        const int b = r >> 3;
+        const int p = r & 7;
+        const size_t blk_idx = (size_t) c * nb + b;
+        const Q81Blk& src_b = xq_src[blk_idx];
+        Q81Blk& dst_b = xq_dst[blk_idx];
+        const int q = reinterpret_cast<const int*>(src_b.qs)[p];
+        reinterpret_cast<int*>(dst_b.qs)[p] = q;
+        if (w_loc) {
+            bm_l[((size_t) b * 8 + p) * cp + c] = q;
+            pm_l[((size_t) p * nb + b) * cp + c] = q;
+        }
+        if (w_peer) {
+            bm_p[((size_t) b * 8 + p) * cp + c] = q;
+            pm_p[((size_t) p * nb + b) * cp + c] = q;
+        }
+        if (p == 0) {
+            const __half2 ds = src_b.ds;
+            dst_b.ds = ds;
+            const float d = __low2float(ds);
+            if (w_loc) dl_l[(size_t) b * cp + c] = d;
+            if (w_peer) dl_p[(size_t) b * cp + c] = d;
+        }
+    }
+    __syncthreads();
+    if (tid == 0) {
+        nvlink_st_rel_sys(d_seq, seq_val);
+    }
+}
+
+template <typename T>
+__device__ __forceinline__ T nvlink_ldcg(const T* p) {
+#if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 350)
+    return __ldcg(p);
+#else
+    return *p;
+#endif
+}
+
+__global__ void wait_concat_halves_f32_ptx_kernel(const uint32_t* __restrict__ flag, uint32_t seq_val,
+                                                  float* __restrict__ dst, const float* __restrict__ a,
+                                                  const float* __restrict__ b, int cols_a, int cols_b) {
+    const int r = (int) blockIdx.x;
+    const int tot = cols_a + cols_b;
+    float* const d = dst + (int64_t) r * tot;
+    const float* const sa = a + (int64_t) r * cols_a;
+    const float* const sb = b + (int64_t) r * cols_b;
+    const bool vec = (cols_a & 3) == 0 && (cols_b & 3) == 0 &&
+                     (((uintptr_t) d | (uintptr_t) sa | (uintptr_t) sb) & 15) == 0;
+    if (vec) {
+        const int a4 = cols_a >> 2;
+        float4* const d4 = reinterpret_cast<float4*>(d);
+        const float4* const sa4 = reinterpret_cast<const float4*>(sa);
+        for (int i = (int) threadIdx.x; i < a4; i += (int) blockDim.x) d4[i] = sa4[i];
+    } else {
+        for (int i = (int) threadIdx.x; i < cols_a; i += (int) blockDim.x) d[i] = sa[i];
+    }
+    if (threadIdx.x == 0) {
+        while (nvlink_ld_acq_sys(flag) < seq_val) {}
+    }
+    __syncthreads();
+    if (vec) {
+        const int a4 = cols_a >> 2, b4 = cols_b >> 2;
+        float4* const d4 = reinterpret_cast<float4*>(d) + a4;
+        const float4* const sb4 = reinterpret_cast<const float4*>(sb);
+        for (int i = (int) threadIdx.x; i < b4; i += (int) blockDim.x) d4[i] = nvlink_ldcg(&sb4[i]);
+    } else {
+        float* const db = d + cols_a;
+        for (int i = (int) threadIdx.x; i < cols_b; i += (int) blockDim.x) db[i] = nvlink_ldcg(&sb[i]);
+    }
+}
+}  // namespace
+
+void interleave_push_q8_and_signal_ptx(const void* xq_src, void* xq_dst,
+                                       void* xil_local, void* xil_dst,
+                                       int n_in, int ncols,
+                                       bool write_local_il, bool push_peer_il,
+                                       uint32_t* d_seq, uint32_t seq_val, void* stream) {
+    if (d_seq == nullptr || xq_src == nullptr || xq_dst == nullptr) return;
+    if (n_in <= 0 || (n_in & 31) != 0 || ncols < 2 || ncols > 8) {
+        std::fprintf(stderr, "interleave_push_q8_and_signal_ptx: invalid shape n_in=%d ncols=%d\n", n_in, ncols);
+        std::exit(1);
+    }
+    const int nb = n_in / 32;
+    const int cp = ncols <= 2 ? 2 : ncols <= 4 ? 4 : 8;
+    const size_t words = (size_t) nb * 8 * (size_t) cp;
+    int* bm_l = (write_local_il && xil_local != nullptr) ? static_cast<int*>(xil_local) : nullptr;
+    int* pm_l = bm_l ? bm_l + words : nullptr;
+    float* dl_l = bm_l ? reinterpret_cast<float*>(bm_l + 2 * words) : nullptr;
+    int* bm_p = (push_peer_il && xil_dst != nullptr) ? static_cast<int*>(xil_dst) : nullptr;
+    int* pm_p = bm_p ? bm_p + words : nullptr;
+    float* dl_p = bm_p ? reinterpret_cast<float*>(bm_p + 2 * words) : nullptr;
+    const int n_total = nb * 8 * ncols;
+    interleave_push_q8_and_signal_ptx_kernel<<<1, 512, 0, (cudaStream_t) stream>>>(
+        static_cast<const Q81Blk*>(xq_src), static_cast<Q81Blk*>(xq_dst),
+        bm_l, pm_l, dl_l, bm_p, pm_p, dl_p, nb, cp, n_total, d_seq, seq_val);
+    check_launch("interleave_push_q8_and_signal_ptx");
+}
+
+void wait_concat_halves_f32_ptx(const uint32_t* d_flag, uint32_t seq_val,
+                                float* dst, const float* a, const float* b,
+                                int n_rows, int cols_a, int cols_b, void* stream) {
+    if (n_rows <= 0 || cols_a <= 0 || cols_b <= 0) {
+        if (d_flag != nullptr) wait_flag_ge_ptx(d_flag, seq_val, stream);
+        return;
+    }
+    if (d_flag == nullptr) {
+        concat_halves_f32(dst, a, b, n_rows, cols_a, cols_b, stream);
+        return;
+    }
+    wait_concat_halves_f32_ptx_kernel<<<(unsigned) n_rows, 256, 0, (cudaStream_t) stream>>>(
+        d_flag, seq_val, dst, a, b, cols_a, cols_b);
+    check_launch("wait_concat_halves_f32_ptx");
 }
 void scatter_rows_f32(const float* src, float* dst, const int32_t* rows, int64_t n, int64_t width, void* stream) {
     if (n <= 0) return;
@@ -536,6 +806,33 @@ void copy_rows_from_mapped_after(const uint32_t* flag, uint32_t value, float* ds
     copy_rows_from_mapped_kernel<<<(unsigned) rows, 128, 0, (cudaStream_t) stream>>>(
         (float4*) dst, (const volatile float4*) src, width / 4, hit_rows, count, (const volatile uint32_t*) flag, value);
 }
+__global__ void concat_halves_f32_kernel(float* __restrict__ dst, const float* __restrict__ a,
+                                         const float* __restrict__ b, int cols_a, int cols_b) {
+    const int r = (int) blockIdx.x;
+    const int tot = cols_a + cols_b;
+    float* const d = dst + (int64_t) r * tot;
+    const float* const sa = a + (int64_t) r * cols_a;
+    const float* const sb = b + (int64_t) r * cols_b;
+    if ((cols_a & 3) == 0 && (cols_b & 3) == 0 &&
+        (((uintptr_t) d | (uintptr_t) sa | (uintptr_t) sb) & 15) == 0) {
+        const int a4 = cols_a >> 2, b4 = cols_b >> 2, t4 = a4 + b4;
+        float4* const d4 = reinterpret_cast<float4*>(d);
+        const float4* const sa4 = reinterpret_cast<const float4*>(sa);
+        const float4* const sb4 = reinterpret_cast<const float4*>(sb);
+        for (int i = (int) threadIdx.x; i < t4; i += (int) blockDim.x)
+            d4[i] = i < a4 ? sa4[i] : sb4[i - a4];
+    } else {
+        for (int i = (int) threadIdx.x; i < tot; i += (int) blockDim.x)
+            d[i] = i < cols_a ? sa[i] : sb[i - cols_a];
+    }
+}
+
+void concat_halves_f32(float* dst, const float* a, const float* b, int n_rows, int cols_a, int cols_b, void* stream) {
+    if (n_rows <= 0 || cols_a <= 0 || cols_b <= 0) return;
+    concat_halves_f32_kernel<<<(unsigned) n_rows, 256, 0, (cudaStream_t) stream>>>(dst, a, b, cols_a, cols_b);
+    check_launch("concat_halves_f32");
+}
+
 void copy_from_mapped(float* dst, const float* src, int64_t n, void* stream) {
     if (n <= 0) return;
     if ((n & 3) != 0 || ((uintptr_t) dst & 15) != 0 || ((uintptr_t) src & 15) != 0) {
@@ -554,7 +851,11 @@ static int doorbell_fence_after() {
 #if defined(__HIPCC__)
     return 1;
 #else
-    static const int v = [] { const char* e = std::getenv("STRATA_PEER_AUTONOMOUS"); return (e != nullptr && std::atoi(e) != 0) ? 1 : 0; }();
+    static const int v = [] {
+        const char* e = std::getenv("STRATA_PEER_AUTONOMOUS");
+        const char* n = std::getenv("STRATA_PEER_NVLINK");
+        return ((e != nullptr && std::atoi(e) != 0) || (n != nullptr && std::atoi(n) != 0)) ? 1 : 0;
+    }();
     return v;
 #endif
 }
@@ -645,12 +946,55 @@ void doorbell_publish(const float* x, const int32_t* ids, const float* weights, 
     check_launch("doorbell_publish");
 }
 
+__global__ void doorbell_publish_res_val_kernel(const float* __restrict__ x, const int32_t* __restrict__ ids,
+                                                const int32_t* __restrict__ d_res, int n_expert, int n, int k,
+                                                float* x_out, int32_t* ids_out, uint32_t* seq, uint32_t ring,
+                                                int fence_after, int ptx_rel) {
+    int any_miss = 0;
+    if ((int) threadIdx.x < k) {
+        const int32_t id = ids[threadIdx.x];
+        ids_out[threadIdx.x] = id;
+        if (d_res == nullptr || id < 0 || id >= n_expert || d_res[id] < 0) any_miss = 1;
+    }
+    if (__syncthreads_or(any_miss)) {
+        if ((n & 3) == 0 && (((uintptr_t) x | (uintptr_t) x_out) & 15u) == 0) {
+            const int n4 = n >> 2;
+            const float4* sx = reinterpret_cast<const float4*>(x);
+            float4* dx = reinterpret_cast<float4*>(x_out);
+            for (int i = (int) threadIdx.x; i < n4; i += (int) blockDim.x) dx[i] = sx[i];
+        } else {
+            for (int i = (int) threadIdx.x; i < n; i += (int) blockDim.x) x_out[i] = x[i];
+        }
+        if (!ptx_rel) __threadfence_system();
+    } else if (!ptx_rel && (int) threadIdx.x < k) {
+        __threadfence_system();
+    }
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        if (ptx_rel) {
+            nvlink_st_rel_sys(seq, ring);
+        } else {
+            *(volatile uint32_t*) seq = ring;
+            if (fence_after) __threadfence_system();
+        }
+    }
+}
+
 void doorbell_publish_res(const float* x, const int32_t* ids, const int32_t* d_res, int n_expert, int64_t n, int64_t k,
                           float* x_out, int32_t* ids_out, uint32_t* d_seq, void* stream) {
     if (k > 1024) { std::fprintf(stderr, "doorbell_publish_res: k too large\n"); std::exit(1); }
     doorbell_publish_res_kernel<<<1, 1024, 0, (cudaStream_t) stream>>>(x, ids, d_res, n_expert, (int) n, (int) k,
                                                                         x_out, ids_out, d_seq, doorbell_fence_after());
     check_launch("doorbell_publish_res");
+}
+
+void doorbell_publish_res_val(const float* x, const int32_t* ids, const int32_t* d_res, int n_expert, int64_t n, int64_t k,
+                              float* x_out, int32_t* ids_out, uint32_t* d_seq, uint32_t ring, void* stream,
+                              bool ptx_rel) {
+    if (k > 1024) { std::fprintf(stderr, "doorbell_publish_res_val: k too large\n"); std::exit(1); }
+    doorbell_publish_res_val_kernel<<<1, 1024, 0, (cudaStream_t) stream>>>(
+        x, ids, d_res, n_expert, (int) n, (int) k, x_out, ids_out, d_seq, ring, doorbell_fence_after(), ptx_rel ? 1 : 0);
+    check_launch("doorbell_publish_res_val");
 }
 
 void doorbell_publish_skip(const float* x, const int32_t* ids, int64_t n, int64_t k,

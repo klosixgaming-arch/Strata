@@ -450,6 +450,7 @@ export function NativeModels({ onOtherModels, onImport }: {
         }).find(Boolean);
         const alt = modelSuggestion(native, groups)?.alternative;
         return versions.find(v => v.id === current?.model)
+            ?? (native.lastLoadedModel ? versions.find(v => v.id === native.lastLoadedModel && readyIds.has(v.id)) : undefined)
             ?? (pick && readyIds.has(pick.id) ? pick : available.find(v => readyIds.has(v.id)))
             ?? pick
             ?? available.find(v => v.files_on_disk)
@@ -467,7 +468,7 @@ export function NativeModels({ onOtherModels, onImport }: {
             setSize(first.id);
             // Hydrate the version's saved context (or its own default) below.
         }
-    }, [native?.catalog, listPending]);
+    }, [native?.catalog, listPending, native?.lastLoadedModel]);
     // The version that is selected: a model already on this PC shows the settings it was prepared with (so loading it never asks to download);
     // a model that is not yet downloaded starts with Read pictures ON (owner rule: pictures on by default). This runs when the SELECTION or the
     // installed settings change, not when the page opens again: coming back from another tab keeps what was chosen.
